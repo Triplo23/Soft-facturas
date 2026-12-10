@@ -1110,7 +1110,13 @@
       const email = document.getElementById('cloudEmail').value.trim();
       const password = document.getElementById('cloudPassword').value;
       if (!email || password.length < 8) return showToast('Indique um e-mail válido e uma palavra-passe com pelo menos 8 caracteres.');
-      const { data, error } = await supabaseClient.auth.signUp({ email, password });
+     const { data, error } = await supabaseClient.auth.signUp({
+  email,
+  password,
+  options: {
+    emailRedirectTo: 'https://triplo23.github.io/Soft-facturas/'
+  }
+});
       if (error) return showToast(`Erro ao criar conta: ${error.message}`);
       if (!data.session) showToast('Conta criada. Confirme o e-mail recebido e depois entre.');
       else showToast('Conta criada e sessão iniciada.');
