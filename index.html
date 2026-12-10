@@ -709,6 +709,7 @@
       }
 
       .topbar,
+      .dashboard,
       .editor-panel,
       .modal-backdrop,
       .toast {
@@ -734,6 +735,78 @@
         padding: 10mm 12mm;
       }
     }
+
+    /* DASHBOARD SOFT TECH */
+    .dashboard {
+      max-width: 1480px;
+      margin: 22px auto 0;
+      padding: 0 20px;
+    }
+    .dashboard-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .dashboard-heading h1 {
+      color: var(--navy);
+      font-size: 1.35rem;
+      font-weight: 800;
+    }
+    .dashboard-heading p { color: var(--muted); font-size: .82rem; }
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .dash-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+      box-shadow: 0 2px 7px rgba(15,23,42,.045);
+      min-width: 0;
+    }
+    .dash-label { color: var(--muted); font-size: .76rem; font-weight: 700; }
+    .dash-value { color: var(--navy); font-size: 1.35rem; font-weight: 850; margin-top: 7px; overflow-wrap: anywhere; }
+    .dash-note { color: var(--muted); font-size: .7rem; margin-top: 4px; }
+    .dashboard-lower {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .dash-panel-title { color: var(--navy); font-size: .9rem; font-weight: 800; margin-bottom: 12px; }
+    .dash-recent-list { display: grid; gap: 8px; }
+    .dash-recent-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 9px 10px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC;
+    }
+    .dash-recent-main { min-width: 0; }
+    .dash-recent-main strong { display: block; color: var(--navy); font-size: .78rem; overflow-wrap: anywhere; }
+    .dash-recent-main span { display: block; color: var(--muted); font-size: .7rem; margin-top: 2px; }
+    .dash-recent-total { color: var(--text); font-size: .76rem; font-weight: 800; text-align: right; white-space: nowrap; }
+    .dash-empty { color: var(--muted); font-size: .8rem; padding: 12px 2px; }
+    .dash-months { display: grid; gap: 10px; }
+    .dash-month-row { display: grid; grid-template-columns: 76px 1fr 28px; align-items: center; gap: 8px; }
+    .dash-month-name { color: var(--muted); font-size: .72rem; }
+    .dash-month-track { height: 9px; background: #E8EEF5; border-radius: 999px; overflow: hidden; }
+    .dash-month-fill { height: 100%; background: linear-gradient(90deg, var(--navy), var(--cyan)); border-radius: 999px; min-width: 0; }
+    .dash-month-count { color: var(--navy); font-size: .72rem; font-weight: 800; text-align: right; }
+    @media (max-width: 900px) {
+      .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dashboard-lower { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .dashboard { padding: 0 10px; margin-top: 14px; }
+      .dashboard-heading h1 { font-size: 1.15rem; }
+      .dash-card { padding: 12px; }
+      .dash-value { font-size: 1.12rem; }
+      .dash-recent-item { align-items: flex-start; }
+    }
+
   </style>
 </head>
 <body>
@@ -754,6 +827,49 @@
       <button class="btn btn-primary" onclick="printInvoice()">🖨️ Imprimir / PDF</button>
     </div>
   </header>
+
+  <!-- PAINEL DE CONTROLO -->
+  <section class="dashboard" id="dashboard">
+    <div class="dashboard-heading">
+      <div>
+        <h1>Painel de controlo</h1>
+        <p>Visão geral da actividade e dos documentos da SOFT TECH.</p>
+      </div>
+      <button class="btn btn-light btn-sm" onclick="updateDashboard()">↻ Actualizar indicadores</button>
+    </div>
+    <div class="dashboard-grid">
+      <article class="dash-card">
+        <div class="dash-label">Documentos guardados</div>
+        <div class="dash-value" id="dashInvoiceCount">0</div>
+        <div class="dash-note">Facturas, pró-formas e orçamentos</div>
+      </article>
+      <article class="dash-card">
+        <div class="dash-label">Clientes identificados</div>
+        <div class="dash-value" id="dashClientCount">0</div>
+        <div class="dash-note">Clientes únicos no histórico</div>
+      </article>
+      <article class="dash-card">
+        <div class="dash-label">Total facturado</div>
+        <div class="dash-value" id="dashTotalBilled">0,00 Kz</div>
+        <div class="dash-note">Facturas e facturas-recibo; por moeda</div>
+      </article>
+      <article class="dash-card">
+        <div class="dash-label">Facturado este mês</div>
+        <div class="dash-value" id="dashMonthBilled">0,00 Kz</div>
+        <div class="dash-note">Com base na data de emissão</div>
+      </article>
+    </div>
+    <div class="dashboard-lower">
+      <article class="dash-card">
+        <div class="dash-panel-title">Documentos recentes</div>
+        <div class="dash-recent-list" id="dashRecentList"><div class="dash-empty">Ainda não existem documentos guardados.</div></div>
+      </article>
+      <article class="dash-card">
+        <div class="dash-panel-title">Actividade dos últimos 6 meses</div>
+        <div class="dash-months" id="dashMonthlyActivity"><div class="dash-empty">Sem actividade para apresentar.</div></div>
+      </article>
+    </div>
+  </section>
 
   <!-- ÁREA PRINCIPAL -->
   <main class="workspace">
@@ -1110,13 +1226,13 @@
       const email = document.getElementById('cloudEmail').value.trim();
       const password = document.getElementById('cloudPassword').value;
       if (!email || password.length < 8) return showToast('Indique um e-mail válido e uma palavra-passe com pelo menos 8 caracteres.');
-     const { data, error } = await supabaseClient.auth.signUp({
-  email,
-  password,
-  options: {
-    emailRedirectTo: 'https://triplo23.github.io/Soft-facturas/'
-  }
-});
+      const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: 'https://triplo23.github.io/Soft-facturas/'
+        }
+      });
       if (error) return showToast(`Erro ao criar conta: ${error.message}`);
       if (!data.session) showToast('Conta criada. Confirme o e-mail recebido e depois entre.');
       else showToast('Conta criada e sessão iniciada.');
@@ -1177,6 +1293,7 @@
         localStorage.setItem(STORAGE_HISTORY, JSON.stringify(merged));
         localStorage.setItem(STORAGE_CLOUD_OWNER, cloudUser.id);
         updateHistoryCount();
+        updateDashboard();
         refreshCloudStatus();
         if (showMessage) showToast(`${merged.length} factura(s) sincronizada(s).`);
       } catch (error) {
@@ -1604,10 +1721,86 @@
       }
     }
 
+    function getDashboardInvoiceAmount(invoice) {
+      const rows = Array.isArray(invoice.items) ? invoice.items : [];
+      let taxableBase = 0;
+      let ivaTotal = 0;
+      rows.forEach(item => {
+        const qty = Math.max(0, Number(item.qty) || 0);
+        const price = Math.max(0, Number(item.price) || 0);
+        const discount = Math.min(100, Math.max(0, Number(item.disc) || 0));
+        const iva = Math.min(100, Math.max(0, Number(item.iva) || 0));
+        const net = qty * price * (1 - discount / 100);
+        taxableBase += net;
+        ivaTotal += net * iva / 100;
+      });
+      const retentionRate = Math.min(100, Math.max(0, Number(invoice.retentionRate) || 0));
+      const retention = invoice.applyRetention ? taxableBase * retentionRate / 100 : 0;
+      return Math.max(0, taxableBase + ivaTotal - retention);
+    }
+
+    function isBillableDocument(invoice) {
+      const type = String(invoice.docType || '').toUpperCase();
+      return type.includes('FACTURA') && !type.includes('PRÓ-FORMA') && !type.includes('PRO-FORMA');
+    }
+
+    function updateDashboard() {
+      const read = id => document.getElementById(id);
+      let invoices = [];
+      try { invoices = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || '[]'); } catch (e) {}
+      if (!Array.isArray(invoices)) invoices = [];
+
+      const clients = new Set(invoices.map(inv => String(inv.clientName || '').trim().toLocaleLowerCase())
+        .filter(name => name && name !== 'consumidor final'));
+      const billable = invoices.filter(isBillableDocument);
+      const totals = {};
+      const monthTotals = {};
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+      billable.forEach(inv => {
+        const currency = String(inv.docCurrency || 'Kz');
+        const amount = getDashboardInvoiceAmount(inv);
+        totals[currency] = (totals[currency] || 0) + amount;
+        if (String(inv.docDate || '').slice(0,7) === monthKey) monthTotals[currency] = (monthTotals[currency] || 0) + amount;
+      });
+      const formatGroups = groups => {
+        const entries = Object.entries(groups);
+        if (!entries.length) return '0,00 Kz';
+        return entries.sort((a,b) => a[0].localeCompare(b[0])).map(([currency, amount]) => formatMoney(amount, currency)).join(' · ');
+      };
+      if (read('dashInvoiceCount')) read('dashInvoiceCount').textContent = invoices.length.toLocaleString('pt-PT');
+      if (read('dashClientCount')) read('dashClientCount').textContent = clients.size.toLocaleString('pt-PT');
+      if (read('dashTotalBilled')) read('dashTotalBilled').textContent = formatGroups(totals);
+      if (read('dashMonthBilled')) read('dashMonthBilled').textContent = formatGroups(monthTotals);
+
+      const recent = [...invoices].sort((a,b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0)).slice(0,5);
+      const recentEl = read('dashRecentList');
+      if (recentEl) {
+        recentEl.innerHTML = recent.length ? recent.map(inv => {
+          const title = `${inv.docType || 'Documento'} ${inv.docNumber || ''}`.trim();
+          const amount = inv.totalDisplay || formatMoney(getDashboardInvoiceAmount(inv), inv.docCurrency || 'Kz');
+          return `<div class="dash-recent-item"><div class="dash-recent-main"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(inv.clientName || 'Consumidor Final')} · ${formatDatePT(inv.docDate)}</span></div><div class="dash-recent-total">${escapeHtml(amount)}</div></div>`;
+        }).join('') : '<div class="dash-empty">Ainda não existem documentos guardados.</div>';
+      }
+
+      const monthNames = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+      const monthRows = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+        const count = invoices.filter(inv => String(inv.docDate || '').slice(0,7) === key).length;
+        monthRows.push({ label: `${monthNames[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`, count });
+      }
+      const maxCount = Math.max(1, ...monthRows.map(row => row.count));
+      const monthlyEl = read('dashMonthlyActivity');
+      if (monthlyEl) monthlyEl.innerHTML = monthRows.map(row => `<div class="dash-month-row"><span class="dash-month-name">${row.label}</span><div class="dash-month-track"><div class="dash-month-fill" style="width:${(row.count/maxCount)*100}%"></div></div><span class="dash-month-count">${row.count}</span></div>`).join('');
+    }
+
     function updateHistoryCount() {
       try {
         const list = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || '[]');
         document.getElementById('historyCount').textContent = list.length;
+        updateDashboard();
       } catch (e) {}
     }
 
