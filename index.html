@@ -1226,7 +1226,7 @@
       setCloudStatus('A identificar empresa…', 'var(--cyan)');
       try {
         const { data, error } = await supabaseClient
-          .from('softtech_company_users')
+          .from('softtech_company_members')
           .select('company_id')
           .eq('user_id', cloudUser.id)
           .maybeSingle();
