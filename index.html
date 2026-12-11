@@ -835,7 +835,7 @@
         <h1>Painel de controlo</h1>
         <p>Visão geral da actividade e dos documentos da SOFT TECH.</p>
       </div>
-      <button class="btn btn-light btn-sm" onclick="updateDashboard()">↻ Actualizar indicadores</button>
+      <button class="btn btn-light btn-sm" onclick="refreshCompanyDashboard()">↻ Actualizar indicadores</button>
     </div>
     <div class="dashboard-grid">
       <article class="dash-card">
@@ -883,7 +883,7 @@
           <span class="card-title">☁️ Sincronização entre dispositivos</span>
           <span id="cloudStatus" style="font-size:0.75rem;color:var(--muted)">Não ligado</span>
         </div>
-        <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px">Entre com a mesma conta SOFT TECH no computador e no telemóvel para aceder ao histórico na nuvem.</p>
+        <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px">Cada operador utiliza a sua própria conta. Os membros autorizados da mesma empresa partilham o histórico e o painel de controlo.</p>
         <div class="grid-2">
           <div class="field"><label for="cloudEmail">E-mail</label><input type="email" id="cloudEmail" autocomplete="username" placeholder="teuemail@exemplo.com"></div>
           <div class="field"><label for="cloudPassword">Palavra-passe</label><input type="password" id="cloudPassword" autocomplete="current-password" placeholder="Mínimo 8 caracteres"></div>
@@ -894,7 +894,7 @@
           <button class="btn btn-success btn-sm" onclick="syncCloudInvoices()">Sincronizar agora</button>
           <button class="btn btn-danger btn-sm" onclick="cloudSignOut()">Sair</button>
         </div>
-        <small style="display:block;color:var(--muted);margin-top:9px">Os dados continuam guardados localmente como cópia. A sincronização exige conta autenticada.</small>
+        <small style="display:block;color:var(--muted);margin-top:9px">Acesso multioperador: cada conta deve estar associada à empresa SOFT TECH. Os clientes não têm acesso ao sistema.</small>
       </div>
 
       <!-- DADOS DO DOCUMENTO -->
@@ -1150,7 +1150,7 @@
       </div>
       <div class="modal-body">
         <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
-          <span style="font-size:0.8rem; color:var(--muted);">O histórico é guardado neste navegador e, quando estiver ligado, também na nuvem.</span>
+          <span style="font-size:0.8rem; color:var(--muted);">O histórico é partilhado entre os operadores autorizados da empresa e mantém uma cópia neste navegador.</span>
           <div style="display:flex; gap:6px;">
             <button class="btn btn-light btn-sm" onclick="exportBackup()">⬇️ Exportar Backup</button>
             <button class="btn btn-light btn-sm" onclick="document.getElementById('importFile').click()">⬆️ Importar Backup</button>
@@ -1174,6 +1174,7 @@
       auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
     });
     let cloudUser = null;
+    let cloudCompanyId = null;
 
     // ESTADO DA APLICAÇÃO
     let items = [];
@@ -1197,7 +1198,9 @@
       initializeCloudAuth();
     });
 
-    // AUTENTICAÇÃO E SINCRONIZAÇÃO SUPABASE
+    // AUTENTICAÇÃO E SINCRONIZAÇÃO MULTIOPERADOR SUPABASE
+    // Cada utilizador autenticado obtém a empresa através da tabela de associação.
+    // A tabela de facturas é consultada/escrita por company_id, nunca isolada por operador.
     function setCloudStatus(message, color = 'var(--muted)') {
       const el = document.getElementById('cloudStatus');
       if (el) { el.textContent = message; el.style.color = color; }
@@ -1208,17 +1211,47 @@
       const { data, error } = await supabaseClient.auth.getSession();
       if (error) { setCloudStatus('Erro de autenticação', 'var(--red)'); return; }
       cloudUser = data.session?.user || null;
-      refreshCloudStatus();
-      if (cloudUser) await syncCloudInvoices(false);
+      if (cloudUser) await activateCompanySession();
+      else refreshCloudStatus();
       supabaseClient.auth.onAuthStateChange((_event, session) => {
         cloudUser = session?.user || null;
-        refreshCloudStatus();
-        if (cloudUser) setTimeout(() => syncCloudInvoices(false), 0);
+        cloudCompanyId = null;
+        if (cloudUser) setTimeout(() => activateCompanySession(), 0);
+        else refreshCloudStatus();
       });
     }
 
+    async function activateCompanySession() {
+      if (!cloudUser || !supabaseClient) return;
+      setCloudStatus('A identificar empresa…', 'var(--cyan)');
+      try {
+        const { data, error } = await supabaseClient
+          .from('softtech_company_users')
+          .select('company_id')
+          .eq('user_id', cloudUser.id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data?.company_id) {
+          cloudCompanyId = null;
+          setCloudStatus('Conta sem empresa associada', 'var(--red)');
+          showToast('Esta conta ainda não está associada à empresa SOFT TECH. Solicite ao administrador a autorização do operador.');
+          return;
+        }
+        cloudCompanyId = data.company_id;
+        refreshCloudStatus();
+        await syncCloudInvoices(false);
+      } catch (error) {
+        cloudCompanyId = null;
+        setCloudStatus('Falha ao identificar empresa', 'var(--red)');
+        showToast(`Não foi possível identificar a empresa desta conta: ${error.message || 'verifique a associação do operador.'}`);
+      }
+    }
+
     function refreshCloudStatus() {
-      setCloudStatus(cloudUser ? `Ligado: ${cloudUser.email || 'conta autenticada'}` : 'Não ligado', cloudUser ? 'var(--success)' : 'var(--muted)');
+      const message = cloudUser
+        ? (cloudCompanyId ? `Empresa ligada · ${cloudUser.email || 'operador autenticado'}` : `Ligado · ${cloudUser.email || 'operador'} (empresa por validar)`)
+        : 'Não ligado';
+      setCloudStatus(message, cloudUser && cloudCompanyId ? 'var(--success)' : 'var(--muted)');
     }
 
     async function cloudSignUp() {
@@ -1234,8 +1267,8 @@
         }
       });
       if (error) return showToast(`Erro ao criar conta: ${error.message}`);
-      if (!data.session) showToast('Conta criada. Confirme o e-mail recebido e depois entre.');
-      else showToast('Conta criada e sessão iniciada.');
+      if (!data.session) showToast('Conta criada. Confirme o e-mail recebido. Depois, o administrador deverá associar esta conta à empresa.');
+      else showToast('Conta criada. A validar a associação à empresa…');
     }
 
     async function cloudSignIn() {
@@ -1245,35 +1278,42 @@
       if (!email || !password) return showToast('Preencha e-mail e palavra-passe.');
       const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
       if (error) return showToast(`Falha no acesso: ${error.message}`);
-      showToast('Sessão iniciada. A sincronizar…');
+      showToast('Sessão iniciada. A validar a empresa e a sincronizar…');
     }
 
     async function cloudSignOut() {
       if (!supabaseClient) return;
       const { error } = await supabaseClient.auth.signOut();
       if (error) return showToast(`Erro ao sair: ${error.message}`);
-      cloudUser = null; refreshCloudStatus(); showToast('Sessão terminada. Os dados locais foram mantidos.');
+      cloudUser = null;
+      cloudCompanyId = null;
+      refreshCloudStatus();
+      showToast('Sessão terminada. A cópia local foi mantida.');
     }
 
     async function syncOneInvoiceToCloud(invoice) {
-      if (!cloudUser) return { error: new Error('Inicie sessão primeiro.') };
+      if (!cloudUser || !cloudCompanyId) return { error: new Error('A conta não está associada a uma empresa.') };
       return await supabaseClient.from('softtech_invoices').upsert({
-        user_id: cloudUser.id, doc_number: invoice.docNumber, invoice_data: invoice, updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id,doc_number' });
+        company_id: cloudCompanyId,
+        user_id: cloudUser.id,
+        doc_number: invoice.docNumber,
+        invoice_data: invoice,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'company_id,doc_number' });
     }
 
     async function syncCloudInvoices(showMessage = true) {
-      if (!supabaseClient || !cloudUser) {
-        if (showMessage) showToast('Entre na sua conta antes de sincronizar.');
+      if (!supabaseClient || !cloudUser || !cloudCompanyId) {
+        if (showMessage) showToast('Entre com uma conta autorizada e associada à empresa SOFT TECH.');
         return;
       }
-      setCloudStatus('A sincronizar…', 'var(--cyan)');
+      setCloudStatus('A sincronizar empresa…', 'var(--cyan)');
       try {
         const localList = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || '[]');
         const previousOwner = localStorage.getItem(STORAGE_CLOUD_OWNER);
         const sameAccount = !previousOwner || previousOwner === cloudUser.id;
-        // Só migrar o histórico local na primeira ligação ou na mesma conta.
-        // Evita misturar facturas de contas diferentes no mesmo navegador.
+        // A migração local só ocorre na primeira ligação ou na mesma conta.
+        // Evita enviar para a empresa documentos locais de outro operador/dispositivo.
         if (sameAccount) {
           for (const invoice of localList) {
             const { error } = await syncOneInvoiceToCloud(invoice);
@@ -1282,23 +1322,27 @@
         } else if (localList.length) {
           localStorage.setItem(`softtech_invoices_local_backup_${previousOwner}`, JSON.stringify(localList));
         }
+
         const { data, error } = await supabaseClient.from('softtech_invoices')
-          .select('invoice_data').eq('user_id', cloudUser.id).order('updated_at', { ascending: false });
+          .select('invoice_data, doc_number, updated_at')
+          .eq('company_id', cloudCompanyId)
+          .order('updated_at', { ascending: false });
         if (error) throw error;
+
         const cloudList = (data || []).map(row => row.invoice_data).filter(Boolean);
         const byNumber = new Map();
         cloudList.forEach(inv => byNumber.set(inv.docNumber, inv));
+        // Não reintroduzir documentos locais antigos depois de trocar de operador.
         if (sameAccount) localList.forEach(inv => { if (!byNumber.has(inv.docNumber)) byNumber.set(inv.docNumber, inv); });
         const merged = Array.from(byNumber.values()).sort((a,b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
         localStorage.setItem(STORAGE_HISTORY, JSON.stringify(merged));
         localStorage.setItem(STORAGE_CLOUD_OWNER, cloudUser.id);
         updateHistoryCount();
-        updateDashboard();
         refreshCloudStatus();
-        if (showMessage) showToast(`${merged.length} factura(s) sincronizada(s).`);
+        if (showMessage) showToast(`${merged.length} documento(s) da empresa sincronizado(s).`);
       } catch (error) {
         setCloudStatus('Erro na sincronização', 'var(--red)');
-        showToast(`Sincronização falhou: ${error.message || 'verifique a tabela e as políticas RLS.'}`);
+        showToast(`Sincronização falhou: ${error.message || 'verifique a tabela e as permissões da empresa.'}`);
       }
     }
 
@@ -1695,6 +1739,11 @@
         totalDisplay: document.querySelector('.inv-grand-total td:last-child')?.textContent || ''
       };
 
+      if (cloudUser && !cloudCompanyId) {
+        showToast('A conta está autenticada, mas ainda não tem associação à empresa. Não é possível sincronizar este documento.');
+        return;
+      }
+
       try {
         const list = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || '[]');
         const existingIndex = list.findIndex(inv => inv.docNumber === snapshot.docNumber);
@@ -1742,6 +1791,11 @@
     function isBillableDocument(invoice) {
       const type = String(invoice.docType || '').toUpperCase();
       return type.includes('FACTURA') && !type.includes('PRÓ-FORMA') && !type.includes('PRO-FORMA');
+    }
+
+    async function refreshCompanyDashboard() {
+      if (cloudUser && cloudCompanyId) await syncCloudInvoices(true);
+      else updateDashboard();
     }
 
     function updateDashboard() {
@@ -1879,9 +1933,9 @@
         const target = list.find(x => x.id === id);
         list = list.filter(x => x.id !== id);
         localStorage.setItem(STORAGE_HISTORY, JSON.stringify(list));
-        if (cloudUser && target?.docNumber) {
+        if (cloudUser && cloudCompanyId && target?.docNumber) {
           const { error } = await supabaseClient.from('softtech_invoices').delete()
-            .eq('user_id', cloudUser.id).eq('doc_number', target.docNumber);
+            .eq('company_id', cloudCompanyId).eq('doc_number', target.docNumber);
           if (error) showToast(`Apagado localmente; erro na nuvem: ${error.message}`);
         }
         updateHistoryCount();
